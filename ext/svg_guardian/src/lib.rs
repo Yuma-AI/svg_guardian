@@ -1,6 +1,6 @@
 use magnus::{
     exception::ExceptionClass, function, gc::register_mark_object, prelude::*, value::Lazy, Error,
-    RModule, Ruby,
+    RModule, RString, Ruby,
 };
 use svg_hush::{data_url_filter, Filter};
 
@@ -17,13 +17,16 @@ static SVG_GUARDIAN_SANITIZE_ERROR: Lazy<ExceptionClass> = Lazy::new(|ruby| {
     ex
 });
 
-fn sanitize(svg: String) -> Result<String, Error> {
+fn sanitize(svg: RString) -> Result<String, Error> {
     let ruby = unsafe { Ruby::get_unchecked() };
     let mut filter = Filter::new();
+    // Copy the raw bytes, whatever encoding Ruby tagged them with. svg-hush reads
+    // the encoding from the XML itself (byte order mark or declaration).
+    let input = unsafe { svg.as_slice() }.to_vec();
     let mut out = Vec::new();
     filter.set_data_url_filter(data_url_filter::allow_standard_images);
 
-    if let Err(e) = filter.filter(&mut svg.as_bytes(), &mut out) {
+    if let Err(e) = filter.filter(&mut input.as_slice(), &mut out) {
         return Err(Error::new(
             ruby.get_inner(&SVG_GUARDIAN_SANITIZE_ERROR),
             e.to_string(),
